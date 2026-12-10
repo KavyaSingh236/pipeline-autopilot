@@ -1,3 +1,4 @@
+
 <div align="center">
 
 # Pipeline Autopilot
@@ -322,13 +323,14 @@ Pipeline Autopilot is a functional graduate-project prototype, not a certified e
 
 ## Author
 
-**Kavya Balaji Singh** — M.S. Data Science, University of North Texas  
-Graduate practicum: DTSC 5091 · Faculty supervisor: Dr. Clifford Whitworth
+**[Kavya Balaji Singh](https://github.com/KavyaSingh236)**
+
+## Faculty Supervisor
+
+**Dr. Clifford Whitworth** — University of North Texas
+
+## Contributor
+
+**[Ashwin Muralidharan](https://github.com/ashwinm656)** — Recommended the integration of modern backend technologies to enhance the system’s AI capabilities.
 
 ---
-
-<div align="center">
-
-**Smarter pipelines. Healthier data.**
-
-</div>
