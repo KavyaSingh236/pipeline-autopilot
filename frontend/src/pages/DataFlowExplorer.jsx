@@ -12,8 +12,9 @@ import {
   Layers3
 } from 'lucide-react';
 import { getPipelines, getLineage, getFlowPreview } from '@/lib/api';
+import useSource from '@/lib/useSource';
 
-const layers = [
+const baseLayers = [
   {
     key: 'source',
     title: 'Source',
@@ -24,8 +25,8 @@ const layers = [
   {
     key: 'bronze',
     title: 'Bronze',
-    subtitle: 'Raw incoming records',
-    description: 'The ingestion job loads source records into bronze.raw_trends before downstream cleaning.',
+    subtitle: 'Verified incoming records',
+    description: 'The ingestion job validates input and loads accepted records into bronze.raw_trends before downstream cleaning. Demo repairs run in temporary tables, not these published tables.',
     icon: Database
   },
   {
@@ -37,7 +38,7 @@ const layers = [
   },
   {
     key: 'gold_terms',
-    title: 'Gold · Terms',
+    title: 'Gold',
     subtitle: 'Trending terms',
     description: 'The gold.trending_terms table provides analysis-ready trend results.',
     icon: Layers3
@@ -62,12 +63,24 @@ const format = n =>
   typeof n === 'number' ? n.toLocaleString() : '—';
 
 export default function DataFlowExplorer({ lastEvent }) {
+  const src = useSource();
+  const where = src.custom ? `${src.schema || 'public'}.${src.table || ''}` : 'Google Trends (BigQuery)';
+  const customText = {
+    source: ['Your database · ' + where, 'Your own Postgres table, opened read-only. The ingestion job reads a bounded sample; nothing is ever written back to it.'],
+    bronze: ['Verified incoming records', 'The ingestion job validates a sample of your rows and loads accepted records into the bronze layer before cleaning.'],
+    silver: ['Cleaned and standardized', 'AI-written SQL cleans and standardises your rows into the silver layer, checked against the baseline.'],
+    gold_terms: ['AI summary', 'AI-written analytics SQL builds the gold summary from silver.'],
+  };
+  const layers = src.custom
+    ? baseLayers.map((l) => customText[l.key] ? { ...l, subtitle: customText[l.key][0], description: customText[l.key][1] } : l)
+    : baseLayers;
   const [selected, setSelected] = useState('bronze');
   const [pipelines, setPipelines] = useState([]);
   const [lineage, setLineage] = useState(null);
   const [preview, setPreview] = useState(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [refresh, setRefresh] = useState(0);
 
   const loadFlow = useCallback(async () => {
     try {
@@ -104,11 +117,6 @@ export default function DataFlowExplorer({ lastEvent }) {
   }, [lastEvent, loadFlow]);
 
   useEffect(() => {
-    if (selected === 'source' || selected === 'gold_regions') {
-      setPreview(null);
-      return;
-    }
-
     let active = true;
 
     setLoading(true);
@@ -135,8 +143,11 @@ export default function DataFlowExplorer({ lastEvent }) {
     return () => {
       active = false;
     };
-  }, [selected, lastEvent]);
+  }, [selected, lastEvent, refresh]);
 
+  const regionCount = lineage?.nodes?.find(n => n.id === 'g_region')?.rows;
+  const visibleLayers = layers.filter(x => x.key !== 'gold_regions');
+  useEffect(() => { if (selected === 'gold_regions' && !(Number(regionCount) > 0)) setSelected('gold_terms'); }, [selected, regionCount]);
   const stage = layers.find(x => x.key === selected);
 
   const node = useMemo(
@@ -169,7 +180,7 @@ export default function DataFlowExplorer({ lastEvent }) {
             Data Flow Explorer <span>✦</span>
           </h1>
           <p>
-            Follow your Google Trends data from its source
+            Follow your {src.custom ? 'database' : 'Google Trends'} data from its source
             through each analytics layer.
           </p>
         </div>
@@ -177,7 +188,7 @@ export default function DataFlowExplorer({ lastEvent }) {
         <button
           type="button"
           className="pa-refresh"
-          onClick={loadFlow}
+          onClick={() => { loadFlow(); setRefresh(n => n+1); }}
         >
           <RefreshCw size={15} />
           Refresh
@@ -213,7 +224,7 @@ export default function DataFlowExplorer({ lastEvent }) {
           className="pa-flow-steps"
           aria-label="Data processing stages"
         >
-          {layers.map((x, i) => (
+          {visibleLayers.map((x, i) => (
             <div
               className="pa-flow-step-wrap"
               key={x.key}
@@ -235,8 +246,7 @@ export default function DataFlowExplorer({ lastEvent }) {
                 <small>{x.subtitle}</small>
 
                 {/* Hide row count for Source and Gold Regions */}
-                {nodeId[x.key] &&
-                  x.key !== 'gold_regions' && (
+                {nodeId[x.key] && (
                     <em>
                       {format(
                         lineage?.nodes?.find(
@@ -248,7 +258,7 @@ export default function DataFlowExplorer({ lastEvent }) {
                   )}
               </button>
 
-              {i < layers.length - 1 && (
+              {i < 3 && (
                 <span
                   className="pa-flow-connector"
                   aria-hidden="true"
@@ -262,13 +272,13 @@ export default function DataFlowExplorer({ lastEvent }) {
 
         <p className="pa-muted pa-flow-note">
           <Info size={14} />
-          Gold has two output tables. Counts represent
+          Both Gold outputs are built independently from Silver. Counts represent
           current table contents, not the latest batch size.
           Select any stage for details.
         </p>
       </section>
 
-      {!['source', 'gold_regions'].includes(selected) && (
+      {(
         <section className="pa-panel pa-flow-detail">
           <div className="pa-panel-heading">
             <h2>
@@ -282,6 +292,7 @@ export default function DataFlowExplorer({ lastEvent }) {
           </div>
 
           <p>{stage.description}</p>
+          {(selected === 'gold_terms' || selected === 'gold_regions') && Number(regionCount) > 0 && <div className="flex gap-2 my-3"><button className="pa-refresh" onClick={()=>setSelected('gold_terms')}>Trending terms</button><button className="pa-refresh" onClick={()=>setSelected('gold_regions')}>Regional leaders</button></div>}
 
           <div className="pa-flow-stat">
             <div>
@@ -289,22 +300,22 @@ export default function DataFlowExplorer({ lastEvent }) {
               <strong>
                 {preview?.table ||
                   (selected === 'source'
-                    ? 'Google Trends (BigQuery)'
+                    ? where
                     : stage.subtitle)}
               </strong>
             </div>
 
             <div>
-              <small>Rows currently stored</small>
+              <small>{selected === 'source' ? 'Latest extracted batch rows' : 'Rows currently stored'}</small>
               <strong>
                 {selected === 'source'
-                  ? 'Not stored locally'
+                  ? format(preview?.row_count)
                   : format(preview?.row_count ?? node?.rows)}
               </strong>
             </div>
           </div>
 
-          {!['source', 'gold_regions'].includes(selected) && (
+          {(
             <>
               <div className="pa-panel-heading">
                 <h2>
@@ -356,8 +367,7 @@ export default function DataFlowExplorer({ lastEvent }) {
                 </div>
               ) : (
                 <div className="pa-empty">
-                  No preview records are currently
-                  available for this layer.
+                  {selected === 'gold_regions' ? 'No rank-1 records are currently available in the Silver layer. Regional leaders require rank 1.' : selected === 'source' ? 'No source batch has been cached yet. Wait for the next extraction.' : 'No preview records are currently available for this layer.'}
                 </div>
               )}
             </>

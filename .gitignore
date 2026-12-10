@@ -16,3 +16,11 @@ airflow_home/
 # OS
 .DS_Store
 Thumbs.db
+frontend/build/
+.env
+.env.*
+!.env.example
+
+analytics/benchmark.duckdb*
+analytics/target/
+analytics/logs/

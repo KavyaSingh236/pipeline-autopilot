@@ -15,7 +15,9 @@ services:
       - key: GEMINI_API_KEY
         sync: false
       - key: GEMINI_MODEL
-        value: gemini-2.5-flash
+        value: gemini-3.5-flash-lite
+      - key: GROQ_MODEL
+        value: openai/gpt-oss-120b
       - key: REMEDIATION_GROQ_MODEL
         value: openai/gpt-oss-120b
       - key: GOOGLE_CREDENTIALS_JSON
@@ -27,14 +29,24 @@ services:
       - key: APP_URL
         sync: false
       - key: TICK_SECONDS
-        value: "30"
+        value: "90"
       - key: INITIAL_DELAY_SECONDS
         value: "5"
       - key: FAILURE_CHANCE
-        value: "1.0"
+        value: "0"
       - key: PYTHON_VERSION
         value: 3.11.9
       - key: WEEKLY_REPORT_TOKEN
         sync: false
       - key: RESEND_FROM
         sync: false
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: AUTH_SECRET
+        generateValue: true
+      - key: SETTINGS_PASSCODE
+        sync: false
+      - key: ALLOWED_ORIGINS
+        value: https://pipeline-autopilot.netlify.app,http://localhost:3000

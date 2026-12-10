@@ -4,6 +4,7 @@ Top-25 Google Search terms per US region (DMA), refreshed daily by Google."""
 from __future__ import annotations
 
 import json
+import math
 import logging
 import os
 import random
@@ -44,7 +45,8 @@ FRACTION_BOUNDS = {
     "schema_mismatch": (1.0, 1.0),
 }
 
-# Bounded query: do not download the entire dataset.
+# Bounded query: do not download the entire dataset. It samples about 50 regions (every 4th DMA) with their top 5 terms for the latest
+# refresh/week, so every region contributes a rank-1 term (regional leaders) and the batch holds many different terms.
 SQL = """
 SELECT
     CAST(refresh_date AS STRING) AS refresh_date,
@@ -58,7 +60,9 @@ FROM `bigquery-public-data.google_trends.top_terms`
 WHERE refresh_date >= DATE_SUB(
     CURRENT_DATE(), INTERVAL 7 DAY
 )
-ORDER BY refresh_date DESC, week DESC
+  AND rank <= 5
+  AND MOD(dma_id, 4) = 0
+ORDER BY refresh_date DESC, week DESC, dma_id, rank
 LIMIT 250
 """
 
@@ -245,25 +249,23 @@ def validate(
             "detail": "batch is empty",
         }]
 
-    cols = set().union(*(r.keys() for r in rows))
-
-    missing = set(EXPECTED) - cols
-    extra = cols - set(EXPECTED)
-
-    if missing or extra:
-        return [{
-            "type": "schema_mismatch",
-            "detail": (
-                f"missing columns {sorted(missing)}, "
-                f"unexpected columns {sorted(extra)}"
-            ),
-        }]
-
+    if any(set(r) != set(EXPECTED) for r in rows):
+        return [{"type": "schema_mismatch", "detail": "One or more rows have unexpected or missing fields"}]
+    for r in rows:
+        if any(not isinstance(r[k], str) or not r[k].strip() for k in ("id", "region", "region_id", "term", "refresh_date", "week")):
+            return [{"type": "schema_mismatch", "detail": "Required text field missing or invalid"}]
+        try:
+            date.fromisoformat(r["refresh_date"])
+            date.fromisoformat(r["week"])
+        except ValueError:
+            return [{"type": "schema_mismatch", "detail": "Invalid date"}]
+        if r["score"] is not None and (type(r["score"]) not in (int,float) or not math.isfinite(r["score"])):
+            return [{"type": "schema_mismatch", "detail": "Invalid score"}]
     n = len(rows)
 
     strs = sum(
         1 for r in rows
-        if isinstance(r["rank"], str)
+        if r["rank"] is not None and type(r["rank"]) is not int
     )
 
     if strs:
@@ -280,12 +282,12 @@ def validate(
         if r["rank"] is None
     )
 
-    if nulls / n > 0.10:
+    if nulls:
         return [{
             "type": "null_threshold_exceeded",
             "detail": (
                 f"'rank' null ratio {nulls/n:.0%} "
-                f"exceeds 10% threshold ({nulls}/{n})"
+                f"violates required rank constraint ({nulls}/{n})"
             ),
         }]
 
@@ -428,10 +430,33 @@ def apply_fix(
 # Load data: Bronze -> Silver -> Gold
 # --------------------------------------------------
 
-async def load(conn, rows: list[dict]) -> None:
+_DEMO_TABLES = {"bronze.raw_trends": "pg_temp.pa_demo_raw", "silver.trends_clean": "pg_temp.pa_demo_clean", "gold.trending_terms": "pg_temp.pa_demo_terms", "gold.region_leaders": "pg_temp.pa_demo_leaders"}
+
+def _demo_sql(sql, demo):
+    if demo:
+        for source, target in _DEMO_TABLES.items():
+            sql = sql.replace(source, target)
+    return sql
+
+async def run_demo_etl(conn, rows, baseline):
+    """Use the same ETL SQL on transaction-scoped temporary tables only."""
+    if validate(rows, baseline):
+        raise ValueError("Demo input failed validation")
+    async with conn.transaction():
+        for source, target in _DEMO_TABLES.items():
+            await conn.execute(f"CREATE TEMP TABLE {target.split('.')[1]} (LIKE {source} INCLUDING ALL) ON COMMIT DROP")
+        await load_bronze(conn, rows, demo=True)
+        await load_downstream(conn, demo=True)
+        await verify_published(conn, rows, demo=True)
+        counts = {key: await conn.fetchval(f"SELECT count(*) FROM {table}") for key, table in _DEMO_TABLES.items()}
+        if counts["bronze.raw_trends"] != len(rows):
+            raise ValueError("Demo bronze reconciliation failed")
+    return counts
+
+async def load_bronze(conn, rows: list[dict], *, demo=False) -> None:
 
     if not rows:
-        return
+        raise ValueError("Empty batch")
 
     recs = [
         (
@@ -452,113 +477,167 @@ async def load(conn, rows: list[dict]) -> None:
         len(recs)
     )
 
-    async with conn.transaction():
-
-        await conn.executemany(
-            """
-            INSERT INTO bronze.raw_trends
-            (
-                id, refresh_date, region,
-                region_id, term, week, rank, score
-            )
-            VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
-            ON CONFLICT (id) DO UPDATE SET
-                refresh_date=EXCLUDED.refresh_date,
-                region=EXCLUDED.region,
-                region_id=EXCLUDED.region_id,
-                term=EXCLUDED.term,
-                week=EXCLUDED.week,
-                rank=EXCLUDED.rank,
-                score=EXCLUDED.score
-            """,
-            recs,
+    await conn.executemany(
+        _demo_sql("""
+        INSERT INTO bronze.raw_trends
+        (
+            id, refresh_date, region,
+            region_id, term, week, rank, score
         )
-
-        logger.info(
-            "Bronze data loaded"
-        )
-
-        await conn.execute(
-            """
-            DELETE FROM bronze.raw_trends
-            WHERE refresh_date < current_date - 7
-            """
-        )
-
-        await conn.execute(
-            """
-            DELETE FROM silver.trends_clean
-            WHERE refresh_date < current_date - 7
-            """
-        )
-
-        await conn.execute(
-            """
-            INSERT INTO silver.trends_clean
-            (
-                id, refresh_date, region,
-                term, week, rank, score
-            )
-            SELECT
-                id,
-                refresh_date,
-                trim(region),
-                lower(trim(term)),
-                week,
-                rank,
-                score
-            FROM bronze.raw_trends
-            WHERE rank BETWEEN 1 AND 25
-            ON CONFLICT (id) DO UPDATE SET
-                refresh_date=EXCLUDED.refresh_date,
-                region=EXCLUDED.region,
-                term=EXCLUDED.term,
-                week=EXCLUDED.week,
-                rank=EXCLUDED.rank,
-                score=EXCLUDED.score
-            """
-        )
-
-        logger.info(
-            "Silver data loaded"
-        )
-
-        await conn.execute(
-            "TRUNCATE gold.trending_terms"
-        )
-
-        await conn.execute(
-            """
-            INSERT INTO gold.trending_terms
-            SELECT
-                term,
-                count(DISTINCT region),
-                round(avg(rank)::numeric, 2),
-                min(rank)
-            FROM silver.trends_clean
-            GROUP BY 1
-            ORDER BY 2 DESC
-            LIMIT 25
-            """
-        )
-
-        await conn.execute(
-            "TRUNCATE gold.region_leaders"
-        )
-
-        await conn.execute(
-            """
-            INSERT INTO gold.region_leaders
-            SELECT DISTINCT ON (region)
-                region,
-                term,
-                score
-            FROM silver.trends_clean
-            WHERE rank = 1
-            ORDER BY region, term
-            """
-        )
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+        ON CONFLICT (id) DO UPDATE SET
+            refresh_date=EXCLUDED.refresh_date,
+            region=EXCLUDED.region,
+            region_id=EXCLUDED.region_id,
+            term=EXCLUDED.term,
+            week=EXCLUDED.week,
+            rank=EXCLUDED.rank,
+            score=EXCLUDED.score
+        """, demo),
+        recs,
+    )
 
     logger.info(
-        "Neon Bronze/Silver/Gold load completed"
+        "Bronze data loaded"
     )
+
+    if not demo:
+        await conn.execute(
+        _demo_sql("""
+        DELETE FROM bronze.raw_trends
+        WHERE refresh_date < current_date - 7
+        """, demo)
+    )
+
+
+async def load_downstream(conn, *, demo=False, trace=None):
+    if trace: trace.event("silver", "Executing SQL: trim region, lowercase and trim term, enforce rank 1–25")
+    if not demo:
+        await conn.execute(
+        _demo_sql("""
+        DELETE FROM silver.trends_clean
+        WHERE refresh_date < current_date - 7
+        """, demo)
+    )
+
+    await conn.execute(
+        _demo_sql("""
+        INSERT INTO silver.trends_clean
+        (
+            id, refresh_date, region,
+            term, week, rank, score
+        )
+        SELECT
+            id,
+            refresh_date,
+            trim(region),
+            lower(trim(term)),
+            week,
+            rank,
+            score
+        FROM bronze.raw_trends
+        WHERE rank BETWEEN 1 AND 25
+        ON CONFLICT (id) DO UPDATE SET
+            refresh_date=EXCLUDED.refresh_date,
+            region=EXCLUDED.region,
+            term=EXCLUDED.term,
+            week=EXCLUDED.week,
+            rank=EXCLUDED.rank,
+            score=EXCLUDED.score
+        """, demo)
+    )
+
+    logger.info(
+        "Silver data loaded"
+    )
+
+    if trace:
+        trace.sample("silver", await conn.fetch("SELECT * FROM silver.trends_clean ORDER BY id LIMIT 5"))
+        trace.event("silver", "Normalization and upsert completed", "completed")
+        trace.event("gold", "Aggregating distinct regions, average rank and best rank by term")
+    await conn.execute(
+        _demo_sql("TRUNCATE gold.trending_terms", demo)
+    )
+
+    await conn.execute(
+        _demo_sql("""
+        INSERT INTO gold.trending_terms
+        SELECT
+            term,
+            count(DISTINCT region),
+            round(avg(rank)::numeric, 2),
+            min(rank)
+        FROM silver.trends_clean
+        GROUP BY 1
+        ORDER BY 2 DESC, 1 ASC
+        LIMIT 25
+        """, demo)
+    )
+
+    await conn.execute(
+        _demo_sql("TRUNCATE gold.region_leaders", demo)
+    )
+
+    await conn.execute(
+        _demo_sql("""
+        INSERT INTO gold.region_leaders
+        SELECT DISTINCT ON (region)
+            region,
+            term,
+            score
+        FROM silver.trends_clean
+        WHERE rank = 1
+        ORDER BY region, term, id
+        """, demo)
+    )
+
+    if trace:
+        trace.sample("gold", await conn.fetch("SELECT * FROM gold.trending_terms ORDER BY term LIMIT 5"))
+        trace.event("gold", "Trending terms and qualifying regional leaders rebuilt", "completed")
+
+
+async def publish_ai_layers(conn, res, *, trace=None):
+    """Write the Silver/Gold rows produced by the AI ETL agent (validated in its sandbox) into Postgres."""
+    from decimal import Decimal
+    await conn.execute("DELETE FROM silver.trends_clean WHERE refresh_date < current_date - 7")
+    await conn.executemany(
+        """INSERT INTO silver.trends_clean (id, refresh_date, region, term, week, rank, score)
+           VALUES ($1,$2,$3,$4,$5,$6,$7)
+           ON CONFLICT (id) DO UPDATE SET refresh_date=EXCLUDED.refresh_date, region=EXCLUDED.region, term=EXCLUDED.term,
+               week=EXCLUDED.week, rank=EXCLUDED.rank, score=EXCLUDED.score""",
+        [(r[0], date.fromisoformat(r[1]), r[2], r[3], date.fromisoformat(r[4]), int(r[5]), r[6]) for r in res["silver"]])
+    await conn.execute("TRUNCATE gold.trending_terms")
+    await conn.executemany("INSERT INTO gold.trending_terms (term, regions, avg_rank, best_rank) VALUES ($1,$2,$3,$4)",
+                           [(t[0], int(t[1]), Decimal(str(round(float(t[2]), 2))), int(t[3])) for t in res["gold_terms"]])
+    await conn.execute("TRUNCATE gold.region_leaders")
+    await conn.executemany("INSERT INTO gold.region_leaders (region, top_term, score) VALUES ($1,$2,$3)",
+                           [(l[0], l[1], l[2]) for l in res["gold_leaders"]])
+    if trace:
+        trace.sample("silver", await conn.fetch("SELECT * FROM silver.trends_clean ORDER BY id LIMIT 5"))
+        trace.sample("gold", await conn.fetch("SELECT * FROM gold.trending_terms ORDER BY term LIMIT 5"))
+
+
+async def verify_published(conn, rows, *, demo=False):
+    ids = [r["id"] for r in rows]
+    count = await conn.fetchval(_demo_sql("SELECT count(*) FROM silver.trends_clean WHERE id=ANY($1::text[])", demo), ids)
+    if count != len(ids):
+        raise ValueError("Silver row reconciliation failed")
+    mismatch = await conn.fetchval(_demo_sql("""SELECT count(*) FROM bronze.raw_trends b LEFT JOIN silver.trends_clean s USING(id) WHERE s.id IS NULL OR (s.refresh_date,s.region,s.term,s.week,s.rank,s.score) IS DISTINCT FROM (b.refresh_date,trim(b.region),lower(trim(b.term)),b.week,b.rank,b.score)""", demo))
+    if mismatch:
+        raise ValueError("Silver content reconciliation failed")
+    gold = await conn.fetchval(_demo_sql("SELECT count(*) FROM gold.trending_terms", demo))
+    expected = await conn.fetchval(_demo_sql("SELECT least(count(DISTINCT term),25) FROM silver.trends_clean", demo))
+    if gold != expected:
+        raise ValueError("Gold count reconciliation failed")
+    mismatch = await conn.fetchval(_demo_sql("""WITH expected AS (SELECT term,count(DISTINCT region)::int AS regions,round(avg(rank)::numeric,2) AS avg_rank,min(rank) AS best_rank FROM silver.trends_clean GROUP BY term ORDER BY regions DESC,term LIMIT 25), diff AS ((SELECT * FROM expected EXCEPT SELECT * FROM gold.trending_terms) UNION ALL (SELECT * FROM gold.trending_terms EXCEPT SELECT * FROM expected)) SELECT count(*) FROM diff""", demo))
+    if mismatch:
+        raise ValueError("Gold aggregate reconciliation failed")
+    mismatch = await conn.fetchval(_demo_sql("""WITH expected AS (SELECT DISTINCT ON (region) region,term,score FROM silver.trends_clean WHERE rank=1 ORDER BY region,term,id), diff AS ((SELECT * FROM expected EXCEPT SELECT * FROM gold.region_leaders) UNION ALL (SELECT * FROM gold.region_leaders EXCEPT SELECT * FROM expected)) SELECT count(*) FROM diff""", demo))
+    if mismatch:
+        raise ValueError("Gold leader reconciliation failed")
+
+async def load(conn, rows):
+    async with conn.transaction():
+        await load_bronze(conn, rows)
+        await load_downstream(conn)
+        await verify_published(conn, rows)

@@ -22,6 +22,18 @@ class DataQualityTests(unittest.TestCase):
                 fixed, quarantined = d.apply_fix(d.ALLOWED_ACTION[kind], bad, BASE)
                 self.assertEqual(d.validate(fixed, len(BASE)), [])
                 self.assertGreaterEqual(quarantined, 0)
+    def test_partial_schema_rejected(self):
+        rows = [dict(r) for r in BASE]
+        del rows[0]["rank"]
+        self.assertEqual(d.validate(rows, 100)[0]["type"], "schema_mismatch")
+    def test_single_null_rejected(self):
+        rows = [dict(r) for r in BASE]
+        rows[0]["rank"] = None
+        self.assertTrue(d.validate(rows, 100))
+    def test_invalid_rank_type_rejected(self):
+        rows = [dict(r) for r in BASE]
+        rows[0]["rank"] = True
+        self.assertTrue(d.validate(rows, 100))
     def test_original_not_mutated(self):
         d.inject("schema_mismatch", BASE, random.Random(42))
         self.assertIn("rank", BASE[0])

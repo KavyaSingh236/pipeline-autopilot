@@ -81,6 +81,27 @@ ALTER TABLE public.audit_log ADD COLUMN IF NOT EXISTS risk_if_approved TEXT;
 ALTER TABLE public.audit_log ADD COLUMN IF NOT EXISTS risk_if_rejected TEXT;
 ALTER TABLE public.audit_log ADD COLUMN IF NOT EXISTS alternatives TEXT;
 
+ALTER TABLE public.audit_log ADD COLUMN IF NOT EXISTS origin TEXT NOT NULL DEFAULT 'unknown';
+
+CREATE TABLE IF NOT EXISTS public.app_settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE SCHEMA IF NOT EXISTS custom;
+CREATE TABLE IF NOT EXISTS custom.layer_rows (
+    layer TEXT NOT NULL,
+    row_index INT NOT NULL,
+    data JSONB NOT NULL,
+    PRIMARY KEY (layer, row_index)
+);
+CREATE TABLE IF NOT EXISTS public.recovery_evidence (
+    audit_id UUID PRIMARY KEY REFERENCES public.audit_log(id),
+    original_batch JSONB NOT NULL,
+    repaired_batch JSONB NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
 CREATE TABLE IF NOT EXISTS public.pipeline_good_batches (
     pipeline_id TEXT PRIMARY KEY,
     row_data JSONB NOT NULL,

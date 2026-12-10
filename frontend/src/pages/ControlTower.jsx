@@ -10,35 +10,44 @@ import {
   Tooltip, CartesianGrid
 } from 'recharts';
 import { getPipelines, getAudit } from '@/lib/api';
+import useSource from '@/lib/useSource';
 
 const safeNumber = v => Number.isFinite(Number(v)) ? Number(v) : 0;
 const nice = n => safeNumber(n).toLocaleString();
 
-const stages = [
+const baseStages = [
   {
     match: 'ingest',
     title: 'Ingest',
     subtitle: 'Google Trends · BigQuery',
-    description: 'Collects fresh search trends and loads them into the raw Bronze layer.',
+    description: 'Fetches source data, detects failures and invokes autonomous investigation and recovery before loading Bronze.',
     Icon: Database
   },
   {
     match: 'transform',
     title: 'Transform',
     subtitle: 'Bronze → Silver → Gold',
-    description: 'Cleans and organizes records into analysis-ready data.',
+    description: 'Runs controlled ETL tools on verified input to build Silver and Gold.',
     Icon: GitBranch
   },
   {
     match: 'validate',
     title: 'Validate',
     subtitle: 'Data quality checks',
-    description: 'Checks missing values, duplicates and ranges before data is used.',
+    description: 'Independently reconciles published layers before committing the ETL transaction.',
     Icon: ShieldCheck
   }
 ];
 
 export default function ControlTower({ lastEvent }) {
+  const src = useSource();
+  const stages = src.custom
+    ? baseStages.map((st) => st.match === 'ingest'
+      ? { ...st, subtitle: `Your database · ${src.table || 'Postgres'}`, description: 'Reads a bounded, read-only sample of your data, checks it and invokes AI recovery before loading Bronze.' }
+      : st.match === 'transform'
+        ? { ...st, description: 'AI-written SQL builds Silver and Gold from your data, with fixed SQL as the labelled fallback.' }
+        : st)
+    : baseStages;
   const [pipelines, setPipelines] = useState([]);
   const [audit, setAudit] = useState([]);
   const [error, setError] = useState('');
@@ -76,6 +85,8 @@ export default function ControlTower({ lastEvent }) {
   const last = latest?.last_run || {};
   const healthy = pipelines.filter(p => p.status === 'healthy').length;
   const resolved = audit.filter(a => a.status === 'auto_fixed');
+  const observed = resolved.filter(a => a.origin === 'observed').length;
+  const simulated = resolved.filter(a => a.origin === 'simulated').length;
 
   const chart = useMemo(() => {
     const now = Date.now();
@@ -106,7 +117,7 @@ export default function ControlTower({ lastEvent }) {
     audit.forEach(a => {
       if (
         !a.created_at ||
-        !['auto_fixed', 'recovery_failed'].includes(a.status)
+        !['auto_fixed', 'recovery_failed', 'contained'].includes(a.status)
       ) return;
 
       const timestamp = new Date(a.created_at).getTime();
@@ -157,13 +168,6 @@ export default function ControlTower({ lastEvent }) {
       note: 'Latest ingest batch · usable share',
       Icon: ShieldCheck,
       kind: 'mint'
-    },
-    {
-      label: 'Auto-Recoveries',
-      value: nice(resolved.length),
-      note: 'Recent audit records',
-      Icon: Zap,
-      kind: 'purple'
     },
     {
       label: 'Pipeline Health',
@@ -298,11 +302,7 @@ export default function ControlTower({ lastEvent }) {
             )}
           </div>
 
-          <p className="pa-muted pa-stage-foot">
-            Click “Explore data flow” to follow records through
-            Bronze, Silver and Gold. Full incident evidence stays
-            in Audit Log.
-          </p>
+
         </section>
 
         <section className="pa-panel pa-summary">
@@ -335,7 +335,7 @@ export default function ControlTower({ lastEvent }) {
 
             <div>
               <Zap size={22} />
-              <small>Auto-Recoveries*</small>
+              <small>All Recorded Recoveries*</small>
               <strong>{nice(resolved.length)}</strong>
             </div>
 
@@ -350,7 +350,7 @@ export default function ControlTower({ lastEvent }) {
 
           <p className="pa-muted pa-summary-foot">
             *Based on the latest {audit.length} audit entries;
-            historical failures may already be resolved.
+            observed: {observed}, simulated: {simulated}, legacy/unknown: {resolved.length - observed - simulated}. Combined counts are not a production benchmark.
           </p>
         </section>
 
@@ -358,7 +358,7 @@ export default function ControlTower({ lastEvent }) {
           <div className="pa-panel-heading">
             <h2>
               <TrendingUp size={21} />
-              Recovery Activity{' '}
+              Combined Recovery Activity{' '}
               {trendWindow === '24h' ? 'by Hour' : 'by Day'}
             </h2>
 

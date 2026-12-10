@@ -1,0 +1,7 @@
+autopilot_analytics:
+  target: local
+  outputs:
+    local:
+      type: duckdb
+      path: benchmark.duckdb
+      threads: 1

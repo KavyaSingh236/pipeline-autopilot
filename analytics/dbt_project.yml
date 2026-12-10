@@ -1,0 +1,8 @@
+name: autopilot_analytics
+version: '1.0'
+config-version: 2
+profile: autopilot_analytics
+model-paths: ['models']
+models:
+  autopilot_analytics:
+    +materialized: view

@@ -1,0 +1,29 @@
+version: 2
+sources:
+  - name: bronze
+    schema: main
+    tables:
+      - name: raw_trends
+models:
+  - name: silver_trends
+    columns:
+      - name: id
+        data_tests: [unique, not_null]
+      - name: region
+        data_tests: [not_null]
+      - name: term
+        data_tests: [not_null]
+      - name: rank
+        data_tests:
+          - not_null
+          - accepted_values:
+              values: [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25]
+              quote: false
+  - name: gold_terms
+    columns:
+      - name: term
+        data_tests: [unique, not_null]
+  - name: gold_region_leaders
+    columns:
+      - name: region
+        data_tests: [unique, not_null]
