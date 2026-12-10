@@ -3,258 +3,506 @@
 
 # Pipeline Autopilot
 
-### Pipelines that heal themselves.
+### Pipelines That Heal Themselves.
 
-Autonomous ETL monitoring, evidence-driven AI recovery, and validated data engineering.
+**An AI-powered autonomous data reliability and self-healing ETL platform.**
 
 [![Python](https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white)](https://www.python.org/)
-[![FastAPI](https://img.shields.io/badge/FastAPI-Backend-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black)](https://react.dev/)
-[![LangGraph](https://img.shields.io/badge/LangGraph-Agent%20Workflows-7253D6)](https://github.com/langchain-ai/langgraph)
-[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Neon-4169E1?logo=postgresql&logoColor=white)](https://neon.tech/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
+[![LangGraph](https://img.shields.io/badge/LangGraph-Agentic_AI-7253D6)](https://github.com/langchain-ai/langgraph)
+[![DuckDB](https://img.shields.io/badge/DuckDB-FFF000?logo=duckdb&logoColor=black)](https://duckdb.org/)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white)](https://www.postgresql.org/)
+[![Google Cloud](https://img.shields.io/badge/Google_Cloud-BigQuery-4285F4?logo=googlecloud&logoColor=white)](https://cloud.google.com/bigquery)
 
-**[Live application](https://pipeline-autopilot.netlify.app)** · [Architecture](#system-architecture) · [Technology stack](#technology-stack) · [Local setup](#getting-started)
+### [Live Application](https://pipeline-autopilot.netlify.app)
+
+[Overview](#overview) •
+[Architecture](#system-architecture) •
+[AI Agents](#multi-agent-architecture) •
+[Technology Stack](#technology-stack) •
+[Getting Started](#getting-started)
 
 </div>
 
-![Pipeline Autopilot control tower](Images/dashboard.png)
+---
+
+![Pipeline Autopilot Dashboard](Images/dashboard.png)
 
 ## Overview
 
-Pipeline Autopilot is an autonomous data-reliability platform that investigates data-quality incidents, generates executable SQL corrections, verifies recovery independently, and publishes trustworthy analytical data through a Bronze–Silver–Gold pipeline.
+**A data pipeline can run successfully and still deliver the wrong data.**
 
-Built as a graduate data science practicum at the University of North Texas, it combines multi-agent AI with deterministic engineering tools. Rather than asking an LLM to merely describe a fix, the system executes candidate corrections in an isolated environment and checks the results before accepting them.
+Modern organizations depend on data pipelines to process millions of records and support critical business decisions. However, missing records, duplicate transactions, corrupted values and unexpected schema changes can silently compromise downstream analytics, resulting in inaccurate financial reports, operational disruptions and unreliable business insights.
 
-### Why it matters
+Traditional monitoring-first systems primarily focus on detecting anomalies and generating alerts, often leaving engineers responsible for investigating and resolving the underlying issues.
 
-A malformed upstream export, duplicate record or silent schema change can contaminate downstream analytics without crashing an ETL job. Manual investigation delays reporting and consumes engineering time. Pipeline Autopilot explores how autonomous investigation and verified recovery can reduce that operational burden while preserving accountability.
+**Pipeline Autopilot** addresses this challenge by introducing an intelligent, autonomous reliability and recovery layer into the data engineering lifecycle.
 
-## Key capabilities
+Powered by specialized AI agents, the platform independently detects anomalies, investigates root causes, generates executable corrective strategies, performs controlled recovery and validates the results — without requiring manual intervention within its supported recovery workflows.
 
-| Capability | Implementation |
-| --- | --- |
-| Autonomous incident investigation | Iterative, tool-using Detective agent with evidence-backed diagnosis |
-| AI-generated fault simulation | Dataset-aware DuckDB SQL defects, with hidden computed ground truth |
-| Fix council | Up to three candidate SQL corrections tested on isolated copies |
-| Self-healing recovery | Bounded recovery rounds, validated SQL patches and checkpoint containment |
-| AI-driven ETL | Agent-generated Silver and Gold SQL, sandbox testing and verified publication |
-| Bring your own database | Read-only PostgreSQL connector, table selection and profile-based anomaly detection |
-| Data observability | Live dashboard, lineage, stage previews, execution traces and audit history |
-| Reporting | On-demand PDF reports and configurable weekly email summaries |
-| Access controls | Administrator sign-in, signed sessions and separate database-settings passcode |
+Its intelligent Bronze–Silver–Gold ETL architecture incorporates preventive quality gates, ensuring that data is evaluated before being published for downstream analytics.
 
-## System architecture
+The platform supports both real-world Google Trends data and company PostgreSQL databases, making it applicable beyond a controlled demonstration environment.
 
-```mermaid
-flowchart TD
-    UI[React control tower / Netlify] <-->|REST and WebSocket| API[FastAPI / Render]
-    API --> O[Pipeline orchestrator]
-    BQ[Google Trends / BigQuery] --> O
-    PG[Company PostgreSQL / read-only] --> O
-    O --> D{Source mode}
-    D -->|Demo| C[Isolated Chaos simulation and agent recovery]
-    D -->|Company| P[Profile comparison and anomaly detection]
-    P --> R[AI SQL correction and validation]
-    C --> V[Validated input or checkpoint]
-    R --> V
-    V --> B[Bronze: accepted input]
-    B --> E[AI ETL engineer / SQL sandbox]
-    E --> S[Silver: cleaned data]
-    S --> G[Gold: analytical models]
-    G --> Q[Independent reconciliation]
-    Q --> DB[(Neon PostgreSQL)]
-    O --> A[Audit evidence and run history]
-    A --> DB
-    DB --> API
-    O -.-> L[Groq / Gemini]
-    API --> PDF[ReportLab PDF]
-    API --> MAIL[Resend email]
-    GH[GitHub Actions] -->|Weekly report trigger| API
-```
+Pipeline Autopilot is designed to complement existing data infrastructure and advance the transition from reactive monitoring toward autonomous data engineering.
 
-### Two operating modes
+---
 
-| | Google Trends demonstration | Company database monitoring |
-| --- | --- | --- |
-| Source | BigQuery public Google Trends dataset | User-selected PostgreSQL table |
-| Fault origin | Controlled simulated defects in incoming data | Observed profile and data-quality anomalies |
-| Chaos agent | Configurable | Disabled |
-| Recovery | Source reconciliation, candidate SQL and next-batch dry run | AI-generated correction checked against baseline/profile constraints |
-| Failed recovery | Restore validated checkpoint where possible | Hold back invalid batch and retain last good data |
-| Source writes | None | None; corrections apply to derived data, not the company's source |
+## The Problem
 
-The default feed queries `bigquery-public-data.google_trends.top_terms`, sampling recent refreshes, selected US regions and top-ranked terms with a bounded 250-row query. It is periodically polled public data, not a live Google search event stream. Company mode reads a bounded sample (up to 2,000 rows) from one selected table.
+Data reliability remains a significant challenge across modern organizations.
 
-## Multi-agent intelligence
+| Data Issue | Business Impact |
+|---|---|
+| Missing records | Incomplete financial and operational reporting |
+| Duplicate transactions | Incorrect revenue and performance metrics |
+| Corrupted values | Unreliable analytical insights |
+| Schema inconsistencies | Transformation failures and reporting delays |
+| Silent data-quality failures | Incorrect business decisions |
+| Manual troubleshooting | Increased engineering workload and recovery time |
 
-| Role | Responsibility |
-| --- | --- |
-| Chaos Engineer | Profiles the incoming demo dataset and generates a realistic executable SQL defect; records hidden ground truth. |
-| Data Detective | Uses LangGraph decision/action loops to inspect schemas, logs, profiles and source differences before submitting a diagnosis. |
-| Fix Council | Proposes alternative cleaning SQL, tests candidates against the validator and a fresh-run dry run, then applies the first passing candidate. |
-| Recovery Engineer | Uses failed attempts and diagnostic evidence to select further repair tools in bounded rounds. |
-| AI ETL Engineer | Generates and verifies transformation SQL, caches validated plans and produces query-grounded analytical insights. |
+Pipeline Autopilot addresses these challenges by combining anomaly detection, intelligent investigation, autonomous recovery and independent verification within a unified platform.
 
-The council is a candidate-generation step, not a separate independent model ensemble. The Detective and Recovery loops use LangGraph when installed; the implementation records when a plain-loop fallback is used.
+---
+
+## Key Features
+
+- **Autonomous Incident Management** — Independently detects, investigates and resolves supported data-quality incidents without manual approval.
+- **Multi-Agent Intelligence** — Specialized AI agents collaborate through evidence-driven investigation and recovery workflows.
+- **Intelligent Root-Cause Analysis** — Uses actual data, schemas, logs, profiles and SQL results to investigate anomalies.
+- **Executable AI Recovery** — Generates and tests corrective SQL rather than simply recommending solutions.
+- **Independent Validation** — Verifies recovery outcomes through deterministic engineering checks.
+- **Intelligent ETL** — Generates, tests and executes transformation SQL across Bronze, Silver and Gold layers.
+- **Preventive Quality Gates** — Reduces the risk of unreliable data propagating downstream.
+- **Real-World Data Integration** — Processes public Google Trends data through Google BigQuery.
+- **Bring Your Own Database** — Supports read-only company PostgreSQL integration.
+- **Live Data Observability** — Provides pipeline health, execution history, lineage and analytical insights.
+- **Transparent Audit Trail** — Records AI decisions, tool executions, recovery actions and validation evidence.
+- **Automated Reporting** — Generates downloadable PDF reports and scheduled email summaries.
+
+---
+
+## System Architecture
 
 ```mermaid
 flowchart TD
-    A[Clean source snapshot] --> B[Chaos generates source defect SQL]
-    B --> C[Execute defect in isolated environment]
-    C --> D[Independent quality checks]
-    D --> E[Detective: decide, act, observe]
-    E --> F[Evidence-backed diagnosis]
-    F --> G[Fix council: candidate SQL]
-    G --> H{Sandbox checks and fresh-run pass?}
-    H -->|Yes| I[Apply candidate]
-    H -->|No| J[Recovery agent: bounded tool loop]
-    J --> I
-    I --> K{Final validation and root-cause dry run}
-    K -->|Pass| L[AGENT_FIXED]
-    K -->|Fail| M[Restore checkpoint]
-    M --> N{Checkpoint validates?}
-    N -->|Yes| O[SAFETY_FALLBACK]
-    N -->|No| P[UNVERIFIED]
-    L --> Q[Audit trace]
-    O --> Q
-    P --> Q
+    A[Google Trends / BigQuery] --> C[Source Ingestion]
+    B[Company PostgreSQL] --> C
+
+    C --> D{Operating Mode}
+
+    D -->|Demo| E[Controlled Source Anomalies]
+    D -->|Business| F[Real Data Anomaly Detection]
+
+    E --> G[Data Quality Assessment]
+    F --> G
+
+    G --> H{Anomaly Detected?}
+
+    H -->|Yes| I[Data Detective]
+    I --> J[Fix Council]
+    J --> K[Autonomous Recovery]
+    K --> L[Independent Validation]
+
+    L -->|Verified| M[Accepted Data]
+    L -->|Failed| N[Safety Fallback / Containment]
+
+    H -->|No| M
+
+    M --> O[Bronze Layer]
+    O --> P[AI ETL Engineer]
+    P --> Q[Silver Layer]
+    Q --> R[Gold Layer]
+
+    Q --> S[Quality Gates]
+    R --> S
+
+    S --> T[Validated Publication]
+    T --> U[(Neon PostgreSQL)]
+
+    U --> V[FastAPI Backend]
+    V <-->|REST / WebSocket| W[React Dashboard]
+
+    I --> X[Audit Evidence]
+    J --> X
+    K --> X
+    L --> X
+    X --> U
+
+    V --> Y[PDF Reports]
+    V --> Z[Email Reports]
 ```
 
-### Real engineering tools
+---
 
-The agent toolkit exposes role-scoped operations, including `get_run_state`, `get_stage_logs`, `get_schema`, `run_sql`, `profile_batch`, `compare_to_source`, `pandera_check`, `run_dbt_test`, `rerun_stage`, `duckdb_patch` and targeted record edits. Pydantic validates tool arguments; SQL restrictions and independent checks constrain execution. The standard Detective and Recovery agent loops default to six tool calls per invocation, with separate council and recovery-round budgets.
+## Multi-Agent Architecture
 
-Validated corrections are retained as in-process examples for future incidents. This is bounded runtime memory, not permanent model training.
+Pipeline Autopilot distributes responsibilities across specialized AI agents, each contributing to an autonomous investigation, recovery and transformation workflow.
 
-## AI ETL and data quality
+| Agent | Responsibility |
+|---|---|
+| **Chaos Engineer** | Introduces controlled, dataset-aware source anomalies in demonstration mode. |
+| **Data Detective** | Investigates anomalies using actual data evidence, diagnostic tools and iterative reasoning. |
+| **Fix Council** | Generates alternative SQL corrections and evaluates candidates in an isolated environment. |
+| **Recovery Engineer** | Performs additional investigation and controlled recovery when initial corrections are insufficient. |
+| **AI ETL Engineer** | Generates, tests and validates transformation SQL for downstream analytical processing. |
+
+### Independent Validation
+
+A separate validation mechanism evaluates AI-generated corrections and transformation results.
+
+The system does not accept a recovery simply because an AI model reports success. Corrective actions must satisfy independent data-quality and reconciliation checks.
+
+### Autonomous Recovery Workflow
+
+```mermaid
+flowchart LR
+    A[Detect] --> B[Investigate]
+    B --> C[Generate Solutions]
+    C --> D[Test Candidates]
+    D --> E[Recover]
+    E --> F[Validate]
+    F --> G[Publish]
+    F -->|Failed| H[Safety Fallback]
+```
+
+All supported recovery operations are performed autonomously within defined execution and safety boundaries.
+
+---
+
+## What Makes It Intelligent?
+
+Pipeline Autopilot goes beyond predefined error-to-solution mappings by combining agentic AI with executable data engineering tools.
+
+### Evidence-Driven Investigation
+
+Agents inspect actual database schemas, execution logs, data profiles, source comparisons and SQL query results before determining a potential root cause.
+
+### Dynamic Solution Generation
+
+The system generates corrective SQL based on the characteristics of the affected dataset and the evidence gathered during investigation.
+
+### Alternative Solution Evaluation
+
+The Fix Council can generate up to three candidate corrections and test them against independent validation requirements.
+
+### Iterative Reasoning
+
+Agents use the results of previous actions to determine subsequent investigation and recovery steps within bounded execution loops.
+
+### Verified Execution
+
+AI-generated corrections and transformations are tested in an isolated environment before acceptance.
+
+### Autonomous Safety Mechanisms
+
+When an AI-generated recovery cannot be verified, the system can restore a validated checkpoint where available or contain the affected batch.
+
+---
+
+## Intelligent ETL Pipeline
 
 ```mermaid
 flowchart LR
     A[Source] --> B[Bronze]
     B --> C[Silver]
     C --> D[Gold]
-    B -.-> E[AI SQL sandbox]
-    E -.-> C
-    E -.-> D
-    C --> V[Contracts and reconciliation]
-    D --> V
-    V --> P[Verified publication]
+    D --> E[Business Analytics]
+
+    B -.-> F[AI ETL Engineer]
+    F -.-> C
+    F -.-> D
+
+    C --> G[Quality Validation]
+    D --> G
+    G --> H[Verified Publication]
 ```
 
-- **Bronze:** accepted source records and batch metadata.
-- **Silver:** normalized terms, regions and typed fields; validated transformations.
-- **Gold:** trending terms, regional leaders and analytical aggregates in the Google Trends mode.
-- **Quality gates:** DuckDB reconciliation, Pandera contracts, independent reference transformations, PostgreSQL publication checks and dbt tests where available.
-- **AI analytics:** generated queries provide evidence for plain-English insights; unsupported numerical claims are filtered.
-- **Resilience:** validated SQL is cached and rechecked; deterministic transformations are available when AI-generated plans fail.
+| Layer | Responsibility |
+|---|---|
+| **Source** | Data ingestion, profiling and anomaly assessment |
+| **Bronze** | Preservation of accepted incoming data and batch metadata |
+| **Silver** | Intelligent cleaning, normalization and transformation |
+| **Gold** | Validated analytical datasets and business-ready insights |
 
-### Recovery is measured, not assumed
+The ETL architecture incorporates AI-generated SQL, isolated execution, data contracts, reconciliation and independent quality checks.
 
-| Outcome | Meaning |
-| --- | --- |
-| `AGENT_FIXED` | AI-selected correction passes independent checks and a fresh-run dry run in the demo recovery workflow. |
-| `SAFETY_FALLBACK` | A deterministic checkpoint restoration protects data; not counted as an AI fix. |
-| `UNVERIFIED` | Recovery could not be independently established. |
+Controlled fault injection occurs at the source in demonstration mode. Downstream ETL layers focus on intelligent transformation, preventive validation and reliable publication.
 
-The audit trail also includes tool calls, model usage, validation evidence and revealed simulation ground truth. Historical audit labels may differ from these current evaluation labels.
+---
 
-## Product walkthrough
+## Operating Modes
 
-### Secure sign-in
-![Sign-in](Images/login.png)
+### Google Trends — Demonstration Mode
 
-### Live pipeline control tower
+The platform uses real-world Google Trends data retrieved through Google BigQuery.
+
+```text
+bigquery-public-data.google_trends.top_terms
+```
+
+The dataset is periodically retrieved and processed through the intelligent ETL pipeline.
+
+Controlled source-level anomalies demonstrate the platform's ability to investigate, recover and independently validate affected data.
+
+The data is real public trend information, not a synthetic dataset or a continuous stream of individual Google searches.
+
+### Company Database — Business Mode
+
+Organizations can connect their own PostgreSQL databases through the application.
+
+The platform profiles incoming data, identifies actual anomalies and performs controlled recovery and transformation on derived datasets.
+
+| Capability | Demo Mode | Business Mode |
+|---|---|---|
+| Data source | Google Trends / BigQuery | Company PostgreSQL |
+| Data type | Real public data | Company data |
+| Fault simulation | Enabled when configured | Disabled |
+| Anomaly investigation | Autonomous | Autonomous |
+| Recovery | Autonomous | Autonomous |
+| Source modification | No | No |
+| Independent validation | Yes | Yes |
+
+Company database connections are read-only. Original business records are not directly modified by the recovery system.
+
+---
+
+## Application Walkthrough
+
+### Secure Authentication
+
+Protected administrator access and session management.
+
+![Login](Images/login.png)
+
+### Dashboard
+
+A centralized control tower displaying pipeline health, processing activity, stage status and recovery history.
+
 ![Dashboard](Images/dashboard.png)
 
-### AI ETL execution and stage evidence
+### Explore Data
+
+Provides visibility into processed datasets, analytical outputs and data trends.
+
+### AI ETL
+
+Displays intelligent transformation workflows, stage-level data previews, execution evidence and analytical insights.
+
 ![AI ETL](Images/ai-etl.png)
 
-### Incident audit trail
-![Audit log](Images/audit-log.png)
+### Audit Log
 
-### Instant and scheduled reporting
+Records detected anomalies, diagnostic evidence, AI tool calls, corrective actions and independently verified recovery outcomes.
+
+![Audit Log](Images/audit-log.png)
+
+### Reports
+
+Provides downloadable PDF reports and configurable weekly email summaries.
+
 ![Reports](Images/reports.png)
 
-### Connect a company database
-![Database settings](Images/database.png)
+### Database Settings
 
-## Technology stack
+Enables authorized users to connect company PostgreSQL databases through protected configuration settings.
 
-| Layer | Technologies | Role |
-| --- | --- | --- |
-| Frontend | React 18, Tailwind CSS, Radix UI, Lucide, React Router | Dashboard, forms and navigation |
-| Visualization | React Flow, Recharts | Lineage and analytical UI components |
-| Backend | Python 3.11, FastAPI, Uvicorn, Pydantic, HTTPX | APIs, orchestration, typed requests and provider calls |
-| Agent orchestration | LangGraph | Bounded stateful tool-use workflows |
-| Model providers | Groq, Google Gemini | Diagnosis, candidate corrections and analytical SQL generation |
-| SQL engine | DuckDB | Isolated execution, reconciliation and analytical queries |
-| Data processing | Polars | Batch profiling and transformations |
-| Data contracts | Pandera | Schema and data-quality validation |
-| Analytics engineering | dbt Core, dbt-duckdb | SQL models and optional executable quality gate |
-| AI evaluation | DSPy | Offline prompt optimization; not automatically deployed |
-| Source and storage | Google BigQuery, PostgreSQL, Neon, asyncpg | Public data extraction, company connector and persistent layers |
-| Security | HMAC-SHA256 signed tokens, cryptography/Fernet | Session verification and encrypted saved connections |
-| Live observability | WebSockets, Structlog | Live updates and structured backend logging |
-| Reporting | ReportLab, Resend | PDF generation and email delivery |
-| Cloud and CI | Render, Netlify, GitHub Actions | Hosting, regression checks and weekly report scheduling |
+![Database Settings](Images/database.png)
 
-## Security and data boundaries
+---
 
-- Single administrator account configured through environment variables; signed sessions expire after 12 hours.
-- Protected API and WebSocket access, rate-limited sign-in and database-setting attempts.
-- Separate company passcode for database configuration changes.
-- Saved connection strings encrypted using Fernet; credentials are not returned to the UI or sent to LLMs.
-- Company connections use read-only transactions, statement timeouts and bounded sampling. Use a least-privilege database account as an additional safeguard.
-- External models may receive column statistics and limited clipped example values from affected columns. Do not connect sensitive production data without reviewing provider terms, network controls and privacy requirements.
-- Chaos simulations never run against company data.
+## Real-World Business Applications
 
-## Repository structure
+Pipeline Autopilot is designed for organizations that depend on reliable analytical data.
+
+| Industry | Potential Application |
+|---|---|
+| E-commerce | Order, transaction and revenue data reliability |
+| Retail | Inventory and sales analytics |
+| Financial services | Analytical data reconciliation |
+| Marketing | Campaign and customer-data quality |
+| Logistics | Shipment and operational data consistency |
+| SaaS | Product usage and customer analytics |
+
+### Example: E-Commerce
+
+An e-commerce company processes thousands of customer orders every day.
+
+Duplicate transactions or missing records could distort revenue calculations and inventory reports.
+
+Pipeline Autopilot can investigate these anomalies, evaluate corrective strategies, recover derived data and validate analytical outputs before publication.
+
+The platform is designed to complement existing cloud and data infrastructure rather than replace services provided by Google Cloud, AWS or Microsoft Azure.
+
+Potential business benefits include reduced troubleshooting workloads, faster recovery and improved confidence in analytical data. These benefits require validation through controlled business pilots.
+
+---
+
+## Technology Stack
+
+### Artificial Intelligence & Agentic Systems
+
+| Technology | Purpose |
+|---|---|
+| LangGraph | Stateful agent investigation and recovery workflows |
+| Groq | LLM inference and intelligent reasoning |
+| Google Gemini | Additional AI provider and provider fallback |
+| DSPy | Offline prompt optimization and evaluation |
+| Pydantic | Structured tool arguments and validation |
+
+### Data Engineering & Analytics
+
+| Technology | Purpose |
+|---|---|
+| DuckDB | Isolated SQL execution and reconciliation |
+| Polars | High-performance data processing and profiling |
+| Pandera | Schema validation and data contracts |
+| dbt Core | Analytical transformations and optional quality testing |
+| dbt-duckdb | DuckDB integration for analytics engineering |
+| Google BigQuery | Real-world Google Trends data ingestion |
+| PostgreSQL | Persistent storage and company database integration |
+| Neon | Cloud-hosted PostgreSQL |
+| asyncpg | Asynchronous PostgreSQL connectivity |
+
+### Backend
+
+| Technology | Purpose |
+|---|---|
+| Python 3.11 | Core application and data engineering logic |
+| FastAPI | REST APIs and backend services |
+| Uvicorn | ASGI application server |
+| HTTPX | External API communication |
+| WebSockets | Live pipeline updates |
+| Structlog | Structured operational logging |
+| Cryptography / Fernet | Database credential encryption |
+
+### Frontend
+
+| Technology | Purpose |
+|---|---|
+| React 18 | Interactive application interface |
+| Tailwind CSS | Responsive UI styling |
+| Radix UI | Interface components |
+| React Router | Application navigation |
+| React Flow | Pipeline lineage visualization |
+| Recharts | Analytical charts |
+| Lucide | Interface icons |
+
+### Cloud, Reporting & DevOps
+
+| Technology | Purpose |
+|---|---|
+| Render | Backend deployment |
+| Netlify | Frontend deployment |
+| Neon | Persistent cloud database |
+| GitHub Actions | Automated testing and scheduled reporting |
+| ReportLab | PDF report generation |
+| Resend | Email delivery |
+
+---
+
+## Security & Reliability
+
+Pipeline Autopilot incorporates controlled execution and data protection mechanisms:
+
+- Read-only company database connections.
+- Isolated execution of AI-generated SQL.
+- Independent recovery and transformation validation.
+- Role-scoped agent tools and bounded execution loops.
+- Encrypted database connection credentials.
+- Signed administrator sessions.
+- Protected API and WebSocket access.
+- Separate database configuration passcode.
+- Automated checkpoint restoration and batch containment.
+- Transparent execution and recovery evidence.
+
+External AI providers may receive limited dataset statistics and clipped example values during investigation. Sensitive production data requires additional privacy and security assessment before integration.
+
+---
+
+## Repository Structure
 
 ```text
 pipeline-autopilot/
 ├── backend/
-│   ├── server.py              # FastAPI, authentication and endpoints
-│   ├── orchestrator.py        # Scheduled pipeline and incident lifecycle
-│   ├── agent_loops.py         # LangGraph loops and chaos proposal
-│   ├── role_agents.py         # Detective, fix council and recovery
-│   ├── toolkit.py             # Role-scoped executable tools
-│   ├── pipeline_env.py        # Isolated fault/recovery environment
-│   ├── validator.py           # Independent quality gates
-│   ├── etl_agent.py           # AI-generated ETL SQL and verification
-│   ├── data_source.py         # BigQuery ingestion and publication
-│   ├── custom_source.py       # Read-only PostgreSQL connector
-│   ├── custom_pipeline.py     # Company profiling, repair and ETL
-│   ├── ai_requests.py         # Provider fallback and retry logic
-│   └── dbt_runner.py          # Executable dbt gate
-├── frontend/src/              # React pages, components and API client
-├── analytics/models/          # dbt Silver and Gold models
-├── offline/                   # DSPy optimization and analytics tooling
-├── tests/                     # Regression tests and evaluation harness
-├── Images/                    # Product screenshots
-├── .github/workflows/         # CI and scheduled reporting
+│   ├── server.py
+│   ├── orchestrator.py
+│   ├── agent_loops.py
+│   ├── role_agents.py
+│   ├── toolkit.py
+│   ├── pipeline_env.py
+│   ├── validator.py
+│   ├── etl_agent.py
+│   ├── data_source.py
+│   ├── custom_source.py
+│   ├── custom_pipeline.py
+│   ├── ai_requests.py
+│   ├── dbt_runner.py
+│   └── requirements.txt
+├── frontend/
+│   └── src/
+├── analytics/
+│   └── models/
+├── offline/
+│   └── optimize_agents.py
+├── tests/
+│   └── run_eval.py
+├── Images/
+├── .github/
+│   └── workflows/
 ├── db_setup.sql
 ├── render.yaml
-└── netlify.toml
+├── netlify.toml
+└── README.md
 ```
 
-## Getting started
+---
 
-**Prerequisites:** Python 3.11, Node.js 22, a PostgreSQL test database, BigQuery service-account credentials and at least one configured LLM provider for live AI execution.
+## Getting Started
 
-Copy `backend/.env.example` to `backend/.env` and `frontend/.env.example` to `frontend/.env`. Fill in your own credentials. Never commit private environment files.
+### Prerequisites
 
-### Backend
+- Python 3.11
+- Node.js 22
+- PostgreSQL database
+- Google BigQuery service-account credentials
+- Groq or Google Gemini API credentials
+- Git
+
+### Clone the Repository
+
+```bash
+git clone https://github.com/KavyaSingh236/pipeline-autopilot.git
+cd pipeline-autopilot
+```
+
+### Backend Setup
+
+Copy `backend/.env.example` to `backend/.env` and configure the required environment variables.
 
 ```bash
 cd backend
 python -m pip install -r requirements.txt
-python -m unittest discover -s ../tests -v
+```
+
+Start the backend:
+
+```bash
 python -c "from dotenv import load_dotenv; load_dotenv('.env', override=True); import uvicorn; uvicorn.run('server:app', host='127.0.0.1', port=8000)"
 ```
 
-### Frontend (separate terminal)
+### Frontend Setup
 
-Set `REACT_APP_BACKEND_URL=http://127.0.0.1:8000` in `frontend/.env`, then run:
+Copy `frontend/.env.example` to `frontend/.env`.
+
+Configure the backend URL:
+
+```env
+REACT_APP_BACKEND_URL=http://127.0.0.1:8000
+```
+
+In a separate terminal:
 
 ```bash
 cd frontend
@@ -262,65 +510,137 @@ npm ci --legacy-peer-deps
 npm start
 ```
 
-Open `http://localhost:3000` and sign in with the configured administrator credentials.
+Open `http://localhost:3000` and sign in using the configured administrator credentials.
 
-### Configuration
+---
+
+## Environment Configuration
 
 | Variable | Purpose |
-| --- | --- |
-| `DATABASE_URL` | Application PostgreSQL database |
-| `GOOGLE_CREDENTIALS_JSON` | BigQuery service account JSON |
-| `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `AUTH_SECRET` | Administrator sign-in and token signing |
-| `SETTINGS_PASSCODE`, `SETTINGS_SECRET` | Database settings lock and optional separate encryption secret |
-| `GROQ_API_KEY`, `GROQ_MODEL` | Groq provider and model selection |
-| `GEMINI_API_KEY`, `GEMINI_MODEL` | Gemini provider and model selection |
-| `TICK_SECONDS` | Polling interval; deployment configuration uses 90 seconds |
-| `FAILURE_CHANCE`, `CHAOS_INTERVAL_SECONDS` | Simulation probability and spacing; zero probability disables scheduled simulation |
-| `RESEND_API_KEY`, `RESEND_FROM`, `ALERT_EMAIL` | Email configuration |
-| `WEEKLY_REPORT_TOKEN` | Protects scheduled report trigger |
-| `ALLOWED_ORIGINS`, `APP_URL` | Frontend origin and application URL |
-| `REACT_APP_BACKEND_URL` | Frontend API base URL |
+|---|---|
+| `DATABASE_URL` | Application PostgreSQL connection |
+| `GOOGLE_CREDENTIALS_JSON` | BigQuery service-account credentials |
+| `GROQ_API_KEY` | Groq API credentials |
+| `GROQ_MODEL` | Groq model selection |
+| `GEMINI_API_KEY` | Gemini API credentials |
+| `GEMINI_MODEL` | Gemini model selection |
+| `ADMIN_EMAIL` | Administrator email |
+| `ADMIN_PASSWORD` | Administrator password |
+| `AUTH_SECRET` | Session signing secret |
+| `SETTINGS_PASSCODE` | Database settings protection |
+| `SETTINGS_SECRET` | Optional separate encryption secret |
+| `TICK_SECONDS` | Pipeline polling interval |
+| `FAILURE_CHANCE` | Demo anomaly probability |
+| `CHAOS_INTERVAL_SECONDS` | Fault simulation spacing |
+| `RESEND_API_KEY` | Email delivery credentials |
+| `RESEND_FROM` | Email sender |
+| `ALERT_EMAIL` | Email recipient |
+| `WEEKLY_REPORT_TOKEN` | Scheduled reporting authorization |
+| `ALLOWED_ORIGINS` | Allowed frontend origins |
+| `APP_URL` | Application URL |
+| `REACT_APP_BACKEND_URL` | Frontend API URL |
 
-## Testing and evaluation
+Never commit API keys, database credentials or private environment files.
 
-From the repository root, after installing backend dependencies:
+---
+
+## Testing & Evaluation
+
+The project includes automated regression tests and evaluation workflows covering agent execution, SQL recovery, ETL transformations, authentication, data validation and company database integration.
+
+### Automated Tests
 
 ```bash
 python -m unittest discover -s tests -v
+```
+
+### Mock Agent Evaluation
+
+```bash
 python tests/run_eval.py
+```
+
+### Live AI Evaluation
+
+```bash
 python tests/run_eval.py --live -n 3
 ```
 
-The regression suite covers authentication, agent loops, provider failures, fix council, ETL, validation, lineage, custom pipelines and recovery evidence. GitHub Actions runs the backend suite on pushes and pull requests.
-
-The mock harness uses scripted model responses to test execution paths without consuming API credits. Live evaluation uses configured Groq/Gemini providers on sample scenarios and reports outcomes separately. Mock success is not a measure of real model accuracy.
-
-Useful evaluation metrics include diagnosis accuracy, verified AI recovery rate, safety fallback rate, next-batch pass rate, recovery latency and LLM consumption. No unverified benchmark percentages are claimed here.
-
-### Offline optimization
+### Offline Optimization
 
 ```bash
 python -m pip install -r offline/requirements.txt
 python offline/optimize_agents.py --dry-run
 ```
 
-DSPy is an offline optimization path. Live optimization and promotion of improved guidance require separate evaluation; nothing is automatically promoted. dbt execution is optional and its availability is recorded by the validator.
+### Recovery Classification
+
+| Outcome | Description |
+|---|---|
+| `AGENT_FIXED` | Independently verified AI-generated recovery |
+| `SAFETY_FALLBACK` | Deterministic checkpoint restoration |
+| `UNVERIFIED` | Successful recovery could not be independently established |
+
+Mock evaluation and live-model performance are measured separately. Safety fallback outcomes are not counted as successful AI-generated recoveries.
+
+---
 
 ## Deployment
 
-| Service | Configuration |
-| --- | --- |
-| Render | `render.yaml`: Python backend, Uvicorn, `/api/health` health check |
-| Netlify | `netlify.toml`: React build and static hosting |
-| Neon | PostgreSQL application database configured through `DATABASE_URL` |
-| GitHub Actions | Backend regression workflow and Monday 14:15 UTC weekly-report trigger |
+```mermaid
+flowchart LR
+    A[User] --> B[Netlify / React]
+    B <-->|REST / WebSocket| C[Render / FastAPI]
+    C --> D[(Neon PostgreSQL)]
+    C --> E[Google BigQuery]
+    C --> F[Company PostgreSQL]
+    C --> G[Groq / Gemini]
+    C --> H[Resend]
+    I[GitHub Actions] --> C
+```
 
-Configure `BACKEND_URL` and `WEEKLY_REPORT_TOKEN` as GitHub repository secrets for scheduled reports. The matching backend report token and Resend settings must also be configured. Free-tier hosting and model quotas can introduce cold starts, rate limits and provider outages.
+| Service | Deployment Role |
+|---|---|
+| Netlify | Frontend hosting |
+| Render | Backend hosting and pipeline execution |
+| Neon | Persistent PostgreSQL storage |
+| GitHub Actions | Continuous testing and weekly reporting |
 
-## Production roadmap
+**Live Application:**  
+https://pipeline-autopilot.netlify.app
 
-Pipeline Autopilot is a functional graduate-project prototype, not a certified enterprise service. Next steps include multi-tenant workspaces, additional connectors, customer-specific data contracts, stronger network isolation and secret management, approval workflows for sensitive operations, durable orchestration and recovery memory, load/security testing, and longer live-model evaluations.
+Free-tier infrastructure and external AI provider quotas may introduce cold starts, rate limits and temporary availability constraints.
 
+---
+
+## Future Scope
+
+- Expanded database and cloud warehouse integrations.
+- Multi-tenant business workspaces.
+- Durable autonomous recovery memory.
+- Customer-specific data-quality contracts.
+- Predictive anomaly detection.
+- Expanded live-model benchmarking.
+- Enterprise security and scalability testing.
+- Controlled commercial business pilots.
+
+Pipeline Autopilot is currently a functional, cloud-deployed prototype with potential for further commercial development. Enterprise-scale performance and security require additional validation.
+
+---
+
+## Academic Affiliation
+
+**University of North Texas (UNT)**
+
+| | |
+|---|---|
+| Degree | Master of Science in Data Science |
+| Course | DTSC 5091 — Graduate Practicum |
+| Academic Term | Fall 2026 |
+| Project | Pipeline Autopilot |
+| Focus | Agentic AI, Autonomous Data Engineering, Intelligent ETL and Data Reliability |
+
+---
 ## Author
 
 **[Kavya Balaji Singh](https://github.com/KavyaSingh236)**
