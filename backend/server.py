@@ -27,6 +27,7 @@ import db
 import orchestrator
 import settings_store
 import etl_activity
+import demo_sessions
 from error_classifier import ERROR_PLAYBOOK
 from ws_manager import manager
 
@@ -54,6 +55,7 @@ async def lifespan(app: FastAPI):
     yield
 
     await orchestrator.stop()
+    await demo_sessions.close()
 
 
 app = FastAPI(
@@ -673,8 +675,11 @@ async def ws_pipelines(ws: WebSocket):
         await manager.disconnect(ws)
 
 
+demo_sessions.bind(list_pipelines, get_audit, get_lineage, get_data_flow_preview, get_etl_activity, instant_report, get_alert_status)
+
 app.include_router(public)
 app.include_router(api)
+app.mount("/api/demo", demo_sessions.app)
 
 app.add_middleware(
     CORSMiddleware,

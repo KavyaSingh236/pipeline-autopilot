@@ -453,7 +453,7 @@ async def run_custom_once():
             if not await conn.fetchval("SELECT pg_try_advisory_lock(73129041)"):
                 return {"status": "busy"}
             try:
-                activity.begin()
+                activity.begin(private=True)
                 _stage = DEMO_PIPELINE
                 activity.event("source", f"Reading {src['schema']}.{src['table']} from the company database (read-only)")
                 try:

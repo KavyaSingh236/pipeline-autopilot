@@ -43,9 +43,9 @@ export default function ControlTower({ lastEvent }) {
   const src = useSource();
   const stages = src.custom
     ? baseStages.map((st) => st.match === 'ingest'
-      ? { ...st, subtitle: `Your database · ${src.table || 'Postgres'}`, description: 'Reads a bounded, read-only sample of your data, checks it and invokes AI recovery before loading Bronze.' }
+      ? { ...st, subtitle: `Your database · ${src.table || 'Postgres'}`, description: 'Reads a bounded, read-only sample of your data, and loads it into the session’s Bronze layer.' }
       : st.match === 'transform'
-        ? { ...st, description: 'AI-written SQL builds Silver and Gold from your data, with fixed SQL as the labelled fallback.' }
+        ? { ...st, description: 'Session processing trims values, removes duplicate rows and summarizes columns.' }
         : st)
     : baseStages;
   const [pipelines, setPipelines] = useState([]);

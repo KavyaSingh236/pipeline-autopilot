@@ -1,6 +1,5 @@
 import "@/App.css";
-import { useEffect, useState } from "react";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { Toaster } from "sonner";
 import Layout from "@/components/Layout";
 import ControlTower from "@/pages/ControlTower";
@@ -9,17 +8,13 @@ import Reports from "@/pages/Reports";
 import DataFlowExplorer from "@/pages/DataFlowExplorer";
 import AuditLogPage from "@/pages/AuditLogPage";
 import DatabaseSettings from "@/pages/DatabaseSettings";
-import Login from "@/pages/Login";
 import { useLiveStatus } from "@/lib/useLiveStatus";
-import { installAuth, getToken, getEmail, clearSession } from "@/lib/auth";
 
-installAuth();
-
-function Dashboard({ email, onLogout }) {
+function Dashboard() {
   const { connected, lastEvent } = useLiveStatus();
   return (
       <BrowserRouter>
-        <Layout connected={connected} email={email} onLogout={onLogout}>
+        <Layout connected={connected}>
           <Routes>
             <Route path="/" element={<ControlTower lastEvent={lastEvent} />} />
             <Route path="/workflow" element={<Workflow />} />
@@ -27,6 +22,7 @@ function Dashboard({ email, onLogout }) {
             <Route path="/data-flow" element={<DataFlowExplorer lastEvent={lastEvent} />} />
             <Route path="/audit" element={<AuditLogPage lastEvent={lastEvent} />} />
             <Route path="/settings" element={<DatabaseSettings />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </Layout>
       </BrowserRouter>
@@ -34,17 +30,9 @@ function Dashboard({ email, onLogout }) {
 }
 
 function App() {
-  const [email, setEmail] = useState(getToken() ? getEmail() || "signed in" : "");
-  useEffect(() => {
-    const out = () => setEmail("");
-    window.addEventListener("pa-auth-lost", out);
-    return () => window.removeEventListener("pa-auth-lost", out);
-  }, []);
-  const logout = () => { clearSession(); setEmail(""); };
-
   return (
     <div className="App">
-      {email ? <Dashboard email={email} onLogout={logout} /> : <Login onLogin={setEmail} />}
+      <Dashboard />
       <Toaster
         theme="light"
         position="bottom-right"

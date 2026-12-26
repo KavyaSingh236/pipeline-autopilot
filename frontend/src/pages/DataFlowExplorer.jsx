@@ -68,8 +68,8 @@ export default function DataFlowExplorer({ lastEvent }) {
   const customText = {
     source: ['Your database · ' + where, 'Your own Postgres table, opened read-only. The ingestion job reads a bounded sample; nothing is ever written back to it.'],
     bronze: ['Verified incoming records', 'The ingestion job validates a sample of your rows and loads accepted records into the bronze layer before cleaning.'],
-    silver: ['Cleaned and standardized', 'AI-written SQL cleans and standardises your rows into the silver layer, checked against the baseline.'],
-    gold_terms: ['AI summary', 'AI-written analytics SQL builds the gold summary from silver.'],
+    silver: ['Cleaned and standardized', 'Session processing trims text and removes duplicate rows.'],
+    gold_terms: ['Column summary', 'The session counts missing, populated and distinct values per column.'],
   };
   const layers = src.custom
     ? baseLayers.map((l) => customText[l.key] ? { ...l, subtitle: customText[l.key][0], description: customText[l.key][1] } : l)

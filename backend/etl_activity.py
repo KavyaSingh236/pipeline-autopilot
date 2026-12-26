@@ -7,10 +7,10 @@ import uuid
 _run = {}
 _started = 0
 
-def begin():
+def begin(private=False):
     global _run, _started
     _started = monotonic()
-    _run = {'id': str(uuid.uuid4()), 'started_at': datetime.now(timezone.utc).isoformat(), 'status':'running', 'events':[], 'stages':{}, 'samples':{}}
+    _run = {'private': private, 'id': str(uuid.uuid4()), 'started_at': datetime.now(timezone.utc).isoformat(), 'status':'running', 'events':[], 'stages':{}, 'samples':{}}
 
 def event(stage, message, status='running', **details):
     if not _run: return
